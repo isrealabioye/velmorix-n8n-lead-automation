@@ -1,0 +1,174 @@
+{
+  "name": "Velmorix | Demo Lead Qualification and Routing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6546a194-2ca7-4e07-92e9-89ab19acf3cb",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const leads = [\n {id:'DEMO-001',name:'Alex Demo',company:'Maple Demo Studio',email:'alex@maple.example',country:'Canada',service:'Linux',budgetCAD:650,urgency:'high'},\n {id:'DEMO-002',name:'Jamie Demo',company:'Cedar Demo Services',email:'jamie@cedar.example',country:'USA',service:'n8n',budgetCAD:500,urgency:'high'},\n {id:'DEMO-003',name:'Morgan Demo',company:'North Demo Retail',email:'morgan@north.example',country:'Canada',service:'Website',budgetCAD:1000,urgency:'normal'},\n {id:'DEMO-004',name:'Taylor Demo',company:'Pine Demo Systems',email:'taylor@pine.example',country:'USA',service:'Ansible',budgetCAD:350,urgency:'normal'},\n {id:'DEMO-005',name:'Casey Demo',company:'Lake Demo Office',email:'casey@lake.example',country:'Canada',service:'AWS',budgetCAD:100,urgency:'low'},\n {id:'DEMO-006',name:'Riley Demo',company:'River Demo Shop',email:'riley@river.example',country:'USA',service:'Other',budgetCAD:200,urgency:'low'},\n {id:'DEMO-007',name:'Alex Demo',company:'Maple Demo Studio',email:'alex@maple.example',country:'Canada',service:'Linux',budgetCAD:650,urgency:'high'},\n {id:'DEMO-008',name:'Invalid Demo',company:'Test Demo',email:'invalid',country:'Canada',service:'Linux',budgetCAD:300,urgency:'normal'}\n];\nreturn leads.map(lead => ({json: {...lead, demo:true}}));"
+      },
+      "id": "d1d7a998-5e0a-48b8-b060-61faafde6c19",
+      "name": "Fictional inquiries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const seen = new Set();\nreturn $input.all().map(({json:l}) => {\n const email = String(l.email || '').trim().toLowerCase();\n const key = email + '|' + l.service;\n let status = 'valid', reason = '';\n if (!l.name || !l.company || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !Number.isFinite(l.budgetCAD) || l.budgetCAD < 0 || !l.service || !['high','normal','low'].includes(l.urgency) || !l.country) {status='invalid';reason='Missing or invalid required field';}\n else if (seen.has(key)) {status='duplicate';reason='Same email and service in this batch';}\n else seen.add(key);\n return {json:{...l,email,status,reason}};\n});"
+      },
+      "id": "a84afaa2-fe82-4024-8e5d-f010074b28b7",
+      "name": "Validate and deduplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const supported = ['Linux','n8n','Website','Ansible','AWS'];\nreturn $input.all().map(({json:l}) => {\n if(l.status !== 'valid') return {json:{...l,score:null,priority:'excluded'}};\n const fit = supported.includes(l.service);\n const region = ['Canada','USA'].includes(l.country);\n const score = (fit?40:0)+(region?20:0)+(l.budgetCAD>=500?25:l.budgetCAD>=250?15:0)+(l.urgency==='high'?15:l.urgency==='normal'?5:0);\n const priority = !fit || !region ? 'low' : score>=85?'high':score>=70?'medium':'low';\n return {json:{...l,score,priority}};\n});"
+      },
+      "id": "35979f26-f5d8-405f-a1f6-00a3ff314f64",
+      "name": "Score lead fit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const routes={high:'Priority sales review',medium:'Standard sales review',low:'Scope or budget clarification',excluded:'No action'};\nreturn $input.all().map(({json:l}) => ({json:{...l,route:routes[l.priority]}}));"
+      },
+      "id": "520c6215-08fa-4b55-ab29-41a8a4f3e0e1",
+      "name": "Assign sales route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json:l}) => {\n const draft = l.priority==='excluded'?null:{to:l.email,subject:'Demo: '+l.service+' inquiry',body:`Hello ${l.name},\\n\\nThank you for your inquiry about ${l.service} for ${l.company}. ${l.priority==='low'?'Could you clarify your requirements and budget?':'We would welcome a discussion of your requirements and timeline.'} Your stated budget is C$${l.budgetCAD}. This is not a quote or contract.\\n\\nVelmorix Technologies\\nhttps://tech.shopvelmorix.com/`,status:'SIMULATED_NOT_SENT'};\n return {json:{...l,draft}};\n});"
+      },
+      "id": "19b5ed66-8f0d-44b5-b56e-863458f69552",
+      "name": "Prepare simulated replies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const leads=$input.all().map(i=>i.json);\nconst valid=leads.filter(l=>l.status==='valid');\nconst count=p=>leads.filter(l=>l.priority===p).length;\nreturn [{json:{demo:true,totalReceived:leads.length,valid:valid.length,duplicates:leads.filter(l=>l.status==='duplicate').length,invalid:leads.filter(l=>l.status==='invalid').length,high:count('high'),medium:count('medium'),low:count('low'),fictionalPipelineCAD:valid.reduce((s,l)=>s+l.budgetCAD,0),confirmedRevenueCAD:0,draftsPrepared:leads.filter(l=>l.draft).length,messagesSent:0,leads}}];"
+      },
+      "id": "1f1594cd-871e-4b6e-84da-41331f1e16b2",
+      "name": "Management report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual trigger": {
+      "main": [
+        [
+          {
+            "node": "Fictional inquiries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fictional inquiries": {
+      "main": [
+        [
+          {
+            "node": "Validate and deduplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and deduplicate": {
+      "main": [
+        [
+          {
+            "node": "Score lead fit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead fit": {
+      "main": [
+        [
+          {
+            "node": "Assign sales route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign sales route": {
+      "main": [
+        [
+          {
+            "node": "Prepare simulated replies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare simulated replies": {
+      "main": [
+        [
+          {
+            "node": "Management report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
