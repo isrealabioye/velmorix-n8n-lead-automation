@@ -1,4 +1,7 @@
 # Velmorix n8n lead automation
+
+[![CI](https://github.com/isrealabioye/velmorix-n8n-lead-automation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/isrealabioye/velmorix-n8n-lead-automation/actions/workflows/ci.yml)
+
 Existing fictional-data workflow: validation, deduplication, qualification, routing, simulated reply drafts and a management report. Inactive by default; sends no emails or other outbound communications.
 
 ## Test
@@ -15,3 +18,9 @@ No live n8n access, customer details, credentials or production sending is inclu
 ## Continuous integration
 
 GitHub Actions runs the local validation workflow on pushes, pull requests and manual dispatch. CI uses an ephemeral GitHub-hosted Linux runner, sample data and read-only/no-deploy checks. It never connects to production hosts or creates cloud resources. CI is not evidence of a live production deployment.
+
+## Architecture / validation flow
+
+![Architecture diagram](docs/architecture.png)
+
+Fictional-data transformation tested; no live n8n instance or outbound messages.
